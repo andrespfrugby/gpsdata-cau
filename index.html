@@ -449,6 +449,45 @@ table.datos tfoot tr.media.global td{color:var(--text);background:rgba(160,167,2
 .aviso.grave{background:rgba(175,13,26,.07);color:var(--text-1);line-height:1.55;max-width:88ch;
   box-shadow:inset 3px 0 0 var(--cau-rojo);padding-left:16px}
 .aviso.grave b{color:var(--cau-rojo)}
+/* ---------- tareas y drills: hoy, semana y rejilla ---------- */
+.cuadrosHoy{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}
+@media(max-width:900px){.cuadrosHoy{grid-template-columns:repeat(2,1fr)}}
+.cuadHoy{border-radius:12px;padding:12px 13px 13px;text-align:center}
+.cuadHoy s{display:block;text-decoration:none;font-size:10.5px;text-transform:uppercase;
+  letter-spacing:.06em;opacity:.8;font-weight:600}
+.cuadHoy b{display:block;font-family:'Chivo Mono',ui-monospace,monospace;font-size:27px;
+  font-weight:700;letter-spacing:-.02em;margin:3px 0 2px}
+.cuadHoy u{display:block;text-decoration:none;font-size:11px;opacity:.82}
+.rampa{display:flex;align-items:flex-end;gap:12px;padding:6px 2px 0}
+.rdia{flex:1;text-align:center;min-width:0}
+.rdia .rcol{position:relative;height:132px;display:flex;align-items:flex-end;
+  background:#FBFCFC;border-radius:7px;overflow:hidden;
+  box-shadow:inset 0 0 0 1px var(--ink-700)}
+.rdia .rcol i{display:block;width:100%;border-radius:6px 6px 0 0}
+.rdia .rcol i.sinref{height:100%;background:repeating-linear-gradient(45deg,#F5F7F6,#F5F7F6 5px,
+  #EAEEED 5px,#EAEEED 10px)}
+.rdia .rcol u{position:absolute;left:0;right:0;height:0;border-top:2px dashed rgba(19,23,21,.5)}
+.rdia b{display:block;font-family:'Chivo Mono',ui-monospace,monospace;font-size:14px;
+  font-weight:700;margin-top:7px}
+.rdia span{display:block;font-size:11.5px;font-weight:600;color:var(--text-2)}
+.rdia s{display:block;text-decoration:none;font-size:10.5px;color:var(--text-3)}
+.rdia.hoy .rcol{box-shadow:0 0 0 2px var(--cau-rojo)}
+.rdia.hoy span{color:var(--cau-rojo)}
+.rejB{border-collapse:separate;border-spacing:5px;width:100%;table-layout:fixed}
+.rejB th{font-weight:600;font-size:10.5px;color:var(--text-3);text-transform:uppercase;
+  letter-spacing:.04em;text-align:center;padding:0 0 3px}
+.rejB th s{display:block;text-decoration:none;font-size:10px;font-weight:400;text-transform:none}
+.rejB th:first-child,.rejB .jn{width:136px;text-align:left}
+.rejB .jn{font-weight:650;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rejB .jn s{display:block;text-decoration:none;font-size:10.5px;color:var(--text-3);font-weight:400}
+.rejB .tb{border-radius:8px;height:38px;display:flex;align-items:center;justify-content:center;
+  font-family:'Chivo Mono',ui-monospace,monospace;font-size:13px;font-weight:650;transition:transform .1s}
+.rejB .tb:hover{transform:scale(1.06)}
+.rejB .tb.nada{background:repeating-linear-gradient(45deg,#F5F7F6,#F5F7F6 5px,#EDF1F0 5px,#EDF1F0 10px);
+  color:#B7C0BD}
+.rejB .tb.med{background:var(--cau-tinta);color:#fff}
+.mcMd{border-radius:7px;height:34px;display:flex;align-items:center;justify-content:center;
+  font-family:'Chivo Mono',ui-monospace,monospace;font-size:12.5px;font-weight:650}
 /* ---------- mapa de calor de carga ---------- */
 .calorT{border-collapse:separate;border-spacing:5px;width:100%}
 .calorT th{font-weight:600;font-size:10.5px;color:var(--text-3);text-transform:uppercase;
@@ -548,10 +587,50 @@ table.datos tfoot tr.media.global td{color:var(--text);background:rgba(160,167,2
 .drillsJ .nomb .av{margin:0;flex:0 0 auto}
 .drillsJ td .nb{display:inline-block;margin-left:5px;font-size:10px;color:var(--text-3);
   text-decoration:none;font-weight:600}
-.lectura{font-size:12.5px;line-height:1.5;color:var(--text-1);margin:10px 0 0;padding-top:9px;
-  border-top:1px solid var(--ink-800);max-width:86ch}
+.lectura{display:flex;gap:11px;align-items:flex-start;margin:12px 0 0;padding:11px 14px 12px;
+  border-radius:11px;background:var(--ink-800);box-shadow:inset 3px 0 0 var(--teal)}
+.lectura p{margin:0;font-size:12.5px;line-height:1.5;color:var(--text-1);max-width:86ch}
 .lectura b{font-weight:650}
-.leyenda + .lectura{margin-top:6px;padding-top:7px;border-top:0}
+.lectura i{flex:0 0 auto;width:15px;height:15px;margin-top:1px;border-radius:50%;
+  background:var(--teal);position:relative}
+.lectura i::after{content:"";position:absolute;left:6.5px;top:3px;width:2px;height:5px;
+  border-radius:1px;background:#fff;box-shadow:0 4px 0 #fff}
+.leyenda + .lectura{margin-top:8px}
+.cajasT{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:0 0 16px}
+.cT{border-radius:12px;padding:12px 14px 13px;background:var(--ink-800);
+  border:1px solid transparent;display:flex;flex-direction:column;gap:3px}
+.cT .et{font-size:10.5px;font-weight:700;letter-spacing:.03em;color:var(--text-2)}
+.cT b{font-family:'Chivo Mono',ui-monospace,monospace;font-size:25px;font-weight:700;
+  line-height:1.15;color:var(--text-0)}
+.cT b small{font-size:14px;font-weight:600;color:var(--text-2)}
+.cT b.txt{font-family:inherit;font-size:17px;line-height:1.25}
+.cT .pie{font-size:11px;line-height:1.4;color:var(--text-2)}
+.cT.ok{background:#DCE9E6;border-color:#B6D2CC}.cT.ok b{color:#1F5E5C}.cT.ok .pie{color:#2F615C}
+.cT.fr{background:#E3EBF4;border-color:#C6D6E8}.cT.fr b{color:#2A5E96}.cT.fr .pie{color:#24537F}
+.cajasAC{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:4px 0 18px}
+.cAC{border-radius:13px;padding:13px 15px 14px;background:var(--ink-800);
+  border:1px solid transparent;display:flex;flex-direction:column;gap:3px}
+.cAC .et{font-size:10.5px;font-weight:700;letter-spacing:.03em;color:var(--text-2)}
+.cAC b{font-family:'Chivo Mono',ui-monospace,monospace;font-size:27px;font-weight:700;
+  line-height:1.1;color:var(--text-0)}
+.cAC .pie{font-size:11px;line-height:1.35;color:var(--text-2)}
+.cAC.gde b{font-size:34px}
+.cAC.ok{background:#DCE9E6;border-color:#B6D2CC}.cAC.ok b{color:#1F5E5C}.cAC.ok .pie{color:#2F615C}
+.cAC.alt{background:#F6E4E7;border-color:#E6C2C8}.cAC.alt b{color:#A8323F}.cAC.alt .pie{color:#8E2A35}
+.cAC.baj{background:#E3EBF4;border-color:#C6D6E8}.cAC.baj b{color:#2A5E96}.cAC.baj .pie{color:#24537F}
+.cAC.nul b{color:var(--text-2)}
+.leyenda .sw.ban{background:rgba(31,94,92,.14);border-top:2px dashed rgba(31,94,92,.55)}
+.leyenda .sw.ray{background:repeating-linear-gradient(135deg,#E3E8E6 0 3px,#fff 3px 6px);
+  border:1px solid #DCE1DF}
+.cajaR,.cajaD{border-radius:8px;height:32px;min-width:58px;display:flex;align-items:center;
+  justify-content:center;font-family:'Chivo Mono',ui-monospace,monospace;font-size:13px;
+  font-weight:700;background:var(--ink-800);color:var(--text-2)}
+.cajaR.ok{background:#DCE9E6;color:#1F5E5C}
+.cajaR.alta{background:#A8323F;color:#fff}
+.cajaR.baja{background:#2A5E96;color:#fff}
+.cajaD.sube{background:#F3DEE1;color:#8E2A35}
+.cajaD.baja{background:#DEE7F1;color:#24537F}
+table.datos td .cajaR,table.datos td .cajaD{margin-left:auto}
 .leyCuad .icoZona{width:19px;height:auto;max-height:11px;object-fit:contain;vertical-align:-1px;margin-right:1px}
 .aviso.grave .lCojo{margin:7px 0 7px;padding-left:18px}
 .aviso.grave .lCojo li{margin:2px 0}
@@ -1381,7 +1460,7 @@ button.sec:hover{border-color:var(--teal);color:var(--teal)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <!-- El ?v= obliga al navegador a bajarse el archivo nuevo en vez de
      servir el que tiene en caché. Se sube cada vez que cambian. -->
-<script src="config.js?v=20261123g"></script>
-<script src="app.js?v=20261123g"></script>
+<script src="config.js?v=20261214a"></script>
+<script src="app.js?v=20261214a"></script>
 </body>
 </html>
