@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-const VERSION = "20261123g";   // se muestra abajo en el lateral
+const VERSION = "20261214a";   // se muestra abajo en el lateral
 const C = window.CAU_CONFIG || {};
 
 /* Columnas del export que se pueden visualizar, agrupadas. Solo se ofrecen
@@ -2828,34 +2828,70 @@ function formaSemana(ref) {
     const partido = delDia.filter(r => r.esPartido), entreno = delDia.filter(r => !r.esPartido);
     const nombres = [...new Set(delDia.map(r => r.sesion))].filter(Boolean);
     const mins = delDia.length ? Math.round(delDia.reduce((t, r) => t + r.minutos, 0) / delDia.length) : 0;
-    return { nom, fecha:d,
+    const md = delDia.length ? delDia[0].md : null;
+    return { nom, fecha:d, md, hay: delDia.length > 0,
+      esPartido: partido.length > 0,
       partido: mediaPorJugadora(partido, col), entreno: mediaPorJugadora(entreno, col),
+      mins,
       rotulo: nombres.length ? (nombres[0].length > 22 ? nombres[0].slice(0, 21) + "…" : nombres[0]) + (mins ? " · " + mins + " min" : "") : "Descanso" };
   });
 
   const total = dias.reduce((t, d) => t + d.partido + d.entreno, 0);
   const pesoPartido = total ? dias.reduce((t, d) => t + d.partido, 0) / total * 100 : 0;
-  const W = 1180, H = 258, T = 22, B = 56, L = 60, ih = H - T - B;
-  const mx = Math.max(...dias.map(d => d.partido + d.entreno), 1) * 1.16;
+  /* Barras anchas y con el color del día de microciclo, el mismo de la tira de
+     sesiones: así la semana se reconoce por su forma y su color, no leyendo
+     siete rótulos. Los días de descanso dejan de ser una rayita y pasan a ser
+     un carril vacío, que es información: se ve el hueco. */
+  const W = 1180, H = 290, T = 30, B = 74, L = 62, ih = H - T - B;
+  const mx = Math.max(...dias.map(d => d.partido + d.entreno), 1) * 1.2;
   const paso = (W - L - 20) / 7;
+  const media = dias.filter(d => d.hay).length
+    ? dias.reduce((t, d) => t + d.partido + d.entreno, 0) / dias.filter(d => d.hay).length : 0;
   const paso10 = pasoEje(mx);
   let s = `<svg class="cols" width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
   for (let v = 0; v <= mx; v += paso10) {
     const y = T + ih - v / mx * ih;
-    s += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - 20}" y2="${y.toFixed(1)}" stroke="#EDF0EF"/>`;
+    s += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - 20}" y2="${y.toFixed(1)}" stroke="#F0F3F2"/>`;
     s += `<text x="${L - 9}" y="${(y + 3.5).toFixed(1)}" font-size="10" fill="#8A9290" text-anchor="end">${nfEje(v)}</text>`;
   }
+  const ym = media ? T + ih - media / mx * ih : null;
+  if (ym != null) s += `<line x1="${L}" y1="${ym.toFixed(1)}" x2="${W - 20}" y2="${ym.toFixed(1)}"
+            stroke="#8A9290" stroke-width="1.6" stroke-dasharray="7 5"/>`;
   dias.forEach((d, i) => {
-    const x = L + paso * i + paso * .17, bw = paso * .66;
-    const he = d.entreno / mx * ih, hp = d.partido / mx * ih;
-    if (he) s += `<rect x="${x.toFixed(1)}" y="${(T + ih - he).toFixed(1)}" width="${bw.toFixed(1)}" height="${he.toFixed(1)}" rx="4" fill="#9FBEBB"/>`;
-    if (hp) s += `<rect x="${x.toFixed(1)}" y="${(T + ih - hp).toFixed(1)}" width="${bw.toFixed(1)}" height="${hp.toFixed(1)}" rx="4" fill="#1F5E5C"/>`;
-    if (!he && !hp) s += `<line x1="${x.toFixed(1)}" y1="${T + ih}" x2="${(x + bw).toFixed(1)}" y2="${T + ih}" stroke="#DCE1DF" stroke-width="3"/>`;
+    const x = L + paso * i + paso * .1, bw = paso * .8;
     const tv = d.partido + d.entreno;
-    if (tv) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(T + ih - Math.max(he, hp) - 7).toFixed(1)}" font-size="11" font-weight="600" text-anchor="middle">${nfEje(tv)}</text>`;
-    s += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ih + 18}" font-size="12" font-weight="600" text-anchor="middle">${d.nom}</text>`;
-    s += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ih + 33}" font-size="9.5" fill="#8A9290" text-anchor="middle">${esc(d.rotulo)}</text>`;
+    const c = d.hay ? colorMD(d.md, d.esPartido) : null;
+    // El carril: así un día en blanco se ve como hueco y no como nada.
+    s += `<rect x="${x.toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${ih}" rx="6"
+            fill="${d.hay ? "#F7F9F8" : "#FAFBFB"}"/>`;
+    if (!d.hay) {
+      s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(T + ih / 2 + 4).toFixed(1)}" font-size="11"
+              fill="#C3CBC8" text-anchor="middle" font-weight="600">OFF</text>`;
+    } else {
+      const he = d.entreno / mx * ih, hp = d.partido / mx * ih, h = he + hp;
+      s += `<rect x="${x.toFixed(1)}" y="${(T + ih - h).toFixed(1)}" width="${bw.toFixed(1)}"
+              height="${h.toFixed(1)}" rx="6" fill="${c}"/>`;
+      if (he && hp) s += `<rect x="${x.toFixed(1)}" y="${(T + ih - h).toFixed(1)}"
+              width="${bw.toFixed(1)}" height="${hp.toFixed(1)}" rx="6" fill="#131715" opacity=".18"/>`;
+      s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(T + ih - h - 9).toFixed(1)}" font-size="13"
+              font-weight="700" text-anchor="middle" fill="${c}">${nfEje(tv)}</text>`;
+      if (h > 34) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${(T + ih - 11).toFixed(1)}"
+              font-size="10.5" font-weight="700" text-anchor="middle" fill="#fff"
+              opacity=".9">${esc(etiquetaMD(d.md) || (d.esPartido ? "MD" : ""))}</text>`;
+    }
+    s += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ih + 20}" font-size="12.5"
+            font-weight="700" text-anchor="middle" fill="${d.hay ? "#131715" : "#AAB2B0"}">${d.nom}</text>`;
+    s += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ih + 35}" font-size="9.5" fill="#8A9290"
+            text-anchor="middle">${esc(d.fecha.getDate() + " " + d.fecha.toLocaleDateString("es-ES", { month:"short" }))}</text>`;
+    s += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ih + 50}" font-size="9.5" fill="#AAB2B0"
+            text-anchor="middle">${esc(d.hay ? (d.mins ? d.mins + " min" : "") : "")}</text>`;
   });
+  // Encima de todo, para que no se la coman las barras.
+  if (ym != null) {
+    s += `<rect x="${L + 4}" y="${(ym - 17).toFixed(1)}" width="86" height="15" rx="4" fill="#fff" opacity=".92"/>`;
+    s += `<text x="${L + 9}" y="${(ym - 6).toFixed(1)}" font-size="9.5" fill="#8A9290"
+            font-weight="600">media de la semana</text>`;
+  }
   s += `</svg>`;
 
   const quien = FA.vista === "equipo" ? "del equipo" : (FA.vista === "grupo" ? "de " + (FA.quien || "") : "de " + (FA.quien || ""));
@@ -2866,14 +2902,19 @@ function formaSemana(ref) {
       carga ${esc(quien)} · el partido pesa el ${nf(pesoPartido, 0)}% de la semana</p>
     ${s}
     <div class="leyenda">
-      <span><i class="sw" style="background:#1F5E5C"></i>Partido</span>
-      <span><i class="sw" style="background:#9FBEBB"></i>Entrenamiento</span>
+      <span><i class="sw" style="background:#AF0D1A"></i>Partido</span>
+      <span><i class="sw" style="background:#C0392B"></i>MD-4 / MD-5</span>
+      <span><i class="sw" style="background:#B4802A"></i>MD-2 / MD-3</span>
+      <span><i class="sw" style="background:#2F615C"></i>MD-1</span>
+      <span><i class="sw" style="background:#5B4A86"></i>Sin MD</span>
+      <span><i class="sw ray"></i>Descanso</span>
       <span>Cada barra es lo que hizo de media ${unaUn()} ${jug()} que estuvo ese día</span>
     </div>
   </section>`;
 }
 
 function agudaCronica(ref) {
+  const alto = (C.acwr && C.acwr.alto) ?? 1.3, bajo = (C.acwr && C.acwr.bajo) ?? 0.8;
   const col = colSemana();
   const todas = filasSemana();
   const n = Math.max(5, FA.semanas);
@@ -2885,55 +2926,114 @@ function agudaCronica(ref) {
     : porSemana.slice(i - 3, i + 1).reduce((a, b) => a + b, 0) / 4);
   const cambio = porSemana.map((v, i) => i === 0 || !porSemana[i - 1] ? null : (v / porSemana[i - 1] - 1) * 100);
 
-  const W = 1180, H = 330, T = 20, L = 62, B = 122, ih = H - T - B;
-  const mx = Math.max(...porSemana, ...cronica.filter(v => v != null), 1) * 1.18;
+  /* Antes esto eran dos líneas con puntitos y había que adivinar cuál era
+     cuál. Ahora la semana es una barra ancha, la crónica es una banda rellena
+     por detrás, y el cambio deja de ser una barrita suelta para ser una caja
+     con su número: se ve el volumen, la tendencia y el salto sin leyenda. */
+  const ratios = porSemana.map((v, i) => cronica[i] ? v / cronica[i] : null);
+  const W = 1180, H = 356, T = 26, L = 62, B = 132, ih = H - T - B;
+  const mx = Math.max(...porSemana, ...cronica.filter(v => v != null), 1) * 1.2;
   const paso = (W - L - 20) / n;
   const X = i => L + paso * i + paso / 2, Y = v => T + ih - v / mx * ih;
   const paso10 = pasoEje(mx);
   let s = `<svg class="cols" width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
   for (let v = 0; v <= mx; v += paso10) {
-    s += `<line x1="${L}" y1="${Y(v).toFixed(1)}" x2="${W - 20}" y2="${Y(v).toFixed(1)}" stroke="#EDF0EF"/>`;
+    s += `<line x1="${L}" y1="${Y(v).toFixed(1)}" x2="${W - 20}" y2="${Y(v).toFixed(1)}" stroke="#F0F3F2"/>`;
     s += `<text x="${L - 9}" y="${(Y(v) + 3.5).toFixed(1)}" font-size="10" fill="#8A9290" text-anchor="end">${nfEje(v)}</text>`;
   }
-  const ptsC = cronica.map((v, i) => v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean);
-  if (ptsC.length > 1) s += `<polyline fill="none" stroke="#9FBEBB" stroke-width="2.5" stroke-dasharray="6 4" points="${ptsC.join(" ")}"/>`;
-  s += `<polyline fill="none" stroke="#1F5E5C" stroke-width="2.8" points="${porSemana.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")}"/>`;
-  porSemana.forEach((v, i) => s += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4.5" fill="#1F5E5C" stroke="#fff" stroke-width="1.6"/>`);
-  cronica.forEach((v, i) => { if (v != null) s += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="#fff" stroke="#9FBEBB" stroke-width="2"/>`; });
-  semanas.forEach((w, i) => s += `<text x="${X(i).toFixed(1)}" y="${T + ih + 16}" font-size="10.5" fill="#5C6462" text-anchor="middle">${
+  // La crónica, como banda rellena: es el suelo contra el que se lee la semana.
+  const conC = cronica.map((v, i) => ({ v, i })).filter(x => x.v != null);
+  if (conC.length > 1) {
+    const arriba = conC.map(x => `${X(x.i).toFixed(1)},${Y(x.v).toFixed(1)}`).join(" ");
+    const abajo = conC.slice().reverse().map(x => `${X(x.i).toFixed(1)},${(T + ih).toFixed(1)}`).join(" ");
+    s += `<polygon points="${arriba} ${abajo}" fill="#1F5E5C" opacity=".10"/>`;
+    s += `<polyline fill="none" stroke="#1F5E5C" stroke-width="2.4" stroke-dasharray="7 5"
+            opacity=".55" points="${arriba}"/>`;
+  }
+  const bw = Math.min(paso * .52, 56);
+  porSemana.forEach((v, i) => {
+    const h = Math.max(v / mx * ih, 2), x = X(i) - bw / 2;
+    const r = ratios[i];
+    const c = r == null ? "#9FBEBB" : r > alto ? "#A8323F" : r < bajo ? "#2A5E96" : "#1F5E5C";
+    const ult = i === porSemana.length - 1;
+    s += `<rect x="${x.toFixed(1)}" y="${Y(v).toFixed(1)}" width="${bw.toFixed(1)}"
+            height="${h.toFixed(1)}" rx="5" fill="${c}" opacity="${ult ? 1 : .78}"/>`;
+    if (ult) s += `<rect x="${(x - 3).toFixed(1)}" y="${(Y(v) - 3).toFixed(1)}"
+            width="${(bw + 6).toFixed(1)}" height="${(h + 3).toFixed(1)}" rx="7" fill="none"
+            stroke="${c}" stroke-width="1.6" opacity=".45"/>`;
+    s += `<text x="${X(i).toFixed(1)}" y="${(Y(v) - 9).toFixed(1)}" font-size="12"
+            font-weight="700" text-anchor="middle" fill="#131715">${nfEje(v)}</text>`;
+  });
+  semanas.forEach((w, i) => s += `<text x="${X(i).toFixed(1)}" y="${T + ih + 19}" font-size="11"
+    font-weight="600" fill="#5C6462" text-anchor="middle">${
     esc(w.ini.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit" }))}</text>`);
 
-  const bT = T + ih + 44, bh = 46;
-  s += `<line x1="${L}" y1="${bT + bh / 2}" x2="${W - 20}" y2="${bT + bh / 2}" stroke="#DCE1DF"/>`;
-  s += `<text x="${L - 9}" y="${bT + bh / 2 + 3.5}" font-size="10" fill="#8A9290" text-anchor="end">0%</text>`;
-  s += `<text x="${L - 9}" y="${bT - 3}" font-size="10" fill="#5C6462" text-anchor="end">cambio</text>`;
-  cambio.forEach((c, i) => {
-    if (c == null || !isFinite(c)) return;
-    const al = Math.min(Math.abs(c), 70) / 70 * (bh / 2);
-    const y = c > 0 ? bT + bh / 2 - al : bT + bh / 2;
-    s += `<rect x="${(X(i) - 16).toFixed(1)}" y="${y.toFixed(1)}" width="32" height="${al.toFixed(1)}" rx="2" fill="${Math.abs(c) > 15 ? "#9A6B12" : "#9FBEBB"}"/>`;
-    s += `<text x="${X(i).toFixed(1)}" y="${(c > 0 ? y - 5 : y + al + 12).toFixed(1)}" font-size="10" font-weight="600" fill="#5C6462" text-anchor="middle">${c > 0 ? "+" : ""}${nf(c, 0)}%</text>`;
+  // Debajo, una caja por semana con el ratio y el cambio: números dentro de
+  // color, en vez de barritas que había que medir a ojo.
+  const bT = T + ih + 34, bh = 54;
+  s += `<text x="${L - 9}" y="${bT + 17}" font-size="10" fill="#8A9290" text-anchor="end">ratio</text>`;
+  s += `<text x="${L - 9}" y="${bT + 44}" font-size="10" fill="#8A9290" text-anchor="end">cambio</text>`;
+  porSemana.forEach((_, i) => {
+    const r = ratios[i], c = cambio[i];
+    const cw = Math.min(paso * .72, 78), x = X(i) - cw / 2;
+    const cr = r == null ? { bg:"#F2F5F4", fg:"#8A9290" }
+      : r > alto ? { bg:"#A8323F", fg:"#fff" }
+      : r < bajo ? { bg:"#2A5E96", fg:"#fff" } : { bg:"#DCE9E6", fg:"#1F5E5C" };
+    s += `<rect x="${x.toFixed(1)}" y="${bT}" width="${cw.toFixed(1)}" height="26" rx="7"
+            fill="${cr.bg}"/>`;
+    s += `<text x="${X(i).toFixed(1)}" y="${bT + 18}" font-size="13" font-weight="700"
+            text-anchor="middle" fill="${cr.fg}">${r == null ? "–" : nf(r, 2)}</text>`;
+    if (c != null && isFinite(c)) {
+      const fuerte = Math.abs(c) > 15;
+      s += `<rect x="${x.toFixed(1)}" y="${bT + 30}" width="${cw.toFixed(1)}" height="24" rx="7"
+              fill="${fuerte ? (c > 0 ? "#F3DEE1" : "#DEE7F1") : "#F2F5F4"}"/>`;
+      s += `<text x="${X(i).toFixed(1)}" y="${bT + 47}" font-size="12" font-weight="700"
+              text-anchor="middle" fill="${fuerte ? (c > 0 ? "#8E2A35" : "#24537F") : "#8A9290"}"
+              >${c > 0 ? "+" : ""}${nf(c, 0)}%</text>`;
+    }
   });
   s += `</svg>`;
 
   const ult = cambio[cambio.length - 1];
-  const aviso = ult != null && isFinite(ult) && Math.abs(ult) > 15
-    ? `<div class="aviso espera" style="margin:14px 0 0">La última semana ha cambiado un
-        <b>${ult > 0 ? "+" : ""}${nf(ult, 0)}%</b> respecto a la anterior en ${esc(nombreCorto(col))}.
-        Por encima del 15% es cuando conviene mirar qué día se ha ido la carga.</div>`
-    : "";
+  const rUlt = ratios[ratios.length - 1];
+  const sUlt = porSemana[porSemana.length - 1], cUlt = cronica[cronica.length - 1];
+
+  /* Tres cajas con la conclusión arriba: cuánto se ha hecho, contra qué se
+     compara y en qué punto deja eso a la semana. El estado va en la caja,
+     no en un párrafo debajo del gráfico. */
+  const est = rUlt == null ? { t:"Sin referencia", d:"faltan semanas seguidas para tener la media de 28 días", c:"nul" }
+    : rUlt > alto ? { t:"Por encima", d:`la semana va ${nf((rUlt - 1) * 100, 0)}% por encima de la media de 28 días`, c:"alt" }
+    : rUlt < bajo ? { t:"Por debajo", d:`la semana va ${nf((1 - rUlt) * 100, 0)}% por debajo de la media de 28 días`, c:"baj" }
+    : { t:"En rango", d:`dentro de la franja ${nf(bajo, 2)}–${nf(alto, 2)}, que es donde se sostiene la carga`, c:"ok" };
+  const saltoFuerte = ult != null && isFinite(ult) && Math.abs(ult) > 15;
+
+  const cajas = `<div class="cajasAC">
+    <div class="cAC"><span class="et">Esta semana</span>
+      <b>${nfEje(sUlt)}</b><span class="pie">${esc(nombreCorto(col))} por ${jug()}</span></div>
+    <div class="cAC"><span class="et">Media de 28 días</span>
+      <b>${cUlt == null ? "–" : nfEje(cUlt)}</b><span class="pie">${cUlt == null
+        ? "aún sin cuatro semanas" : "el suelo contra el que se lee"}</span></div>
+    <div class="cAC gde ${est.c}"><span class="et">Ratio agudo:crónico</span>
+      <b>${rUlt == null ? "–" : nf(rUlt, 2)}</b><span class="pie">${esc(est.t)} · ${esc(est.d)}</span></div>
+    <div class="cAC ${saltoFuerte ? (ult > 0 ? "alt" : "baj") : ""}"><span class="et">Salto semanal</span>
+      <b>${ult == null || !isFinite(ult) ? "–" : (ult > 0 ? "+" : "") + nf(ult, 0) + "%"}</b>
+      <span class="pie">${saltoFuerte
+        ? "por encima del 15%: mira qué día se ha ido" : "cambio contenido respecto a la semana anterior"}</span></div>
+  </div>`;
 
   return `<section class="panel ancho">
     <h3>Carga de 7 días frente a la de 28 <span class="uni">${esc(nombreCorto(col))}</span></h3>
-    <p class="sub">Dos líneas en vez de un ratio: la continua es la semana, la punteada la media de las
-      cuatro anteriores. La barra de abajo es el cambio de una semana a la siguiente.</p>
+    <p class="sub">Cada barra es una semana; la banda del fondo es la media de las cuatro anteriores.
+      Debajo, el ratio de esa semana y el salto respecto a la previa.</p>
+    ${cajas}
     ${s}
     <div class="leyenda">
-      <span><i class="sw" style="background:#1F5E5C"></i>Carga de la semana</span>
-      <span><i class="sw" style="background:#9FBEBB"></i>Media de 28 días</span>
-      <span><i class="sw" style="background:#9A6B12"></i>Salto de más del 15%</span>
+      <span><i class="sw" style="background:#1F5E5C"></i>En rango (${nf(bajo, 2)}–${nf(alto, 2)})</span>
+      <span><i class="sw" style="background:#A8323F"></i>Por encima de ${nf(alto, 2)}</span>
+      <span><i class="sw" style="background:#2A5E96"></i>Por debajo de ${nf(bajo, 2)}</span>
+      <span><i class="sw" style="background:#9FBEBB"></i>Aún sin media de 28 días</span>
+      <span><i class="sw ban"></i>Media de 28 días</span>
     </div>
-    ${aviso}
   </section>`;
 }
 
@@ -3023,12 +3123,14 @@ function vistaSemana() {
   const cuerpo = filas.map(f => `<tr>
     <td>${esc(f.jugador)}</td><td class="pos">${esc(f.posicion)}</td>
     ${METRICAS_ACWR.map(m => {
-      const a = f.ratios[m.id];
-      const cl = clase(a && a.ratio);
-      return `<td class="n" data-m="${esc(m.id)}">${a && a.ratio != null ? nf(a.ratio, 2) : "–"}</td>`;
+      const a = f.ratios[m.id], r = a && a.ratio;
+      return `<td class="n" data-m="${esc(m.id)}"><div class="cajaR ${clase(r)}"
+        title="${esc(a ? `aguda ${nf(a.aguda, m.dec)} · crónica ${nf(a.cronica, m.dec)} · ${a.sesiones} sesiones` : "sin histórico")}"
+        >${r != null ? nf(r, 2) : "–"}</div></td>`;
     }).join("")}
-    <td class="n ${f.delta == null ? "" : f.delta >= 15 ? "acwr alta" : f.delta <= -15 ? "acwr baja" : ""}">
-      ${f.delta == null ? "–" : (f.delta > 0 ? "+" : "") + nf(f.delta, 0) + "%"}</td>
+    <td class="n"><div class="cajaD ${f.delta == null ? "" : f.delta >= 15 ? "sube"
+      : f.delta <= -15 ? "baja" : ""}">${
+      f.delta == null ? "–" : (f.delta > 0 ? "+" : "") + nf(f.delta, 0) + "%"}</div></td>
     <td class="n">${f.sesionesSemana}</td>
     <td class="chispa">${f.porSemana.map((v, i) => `<i style="height:${Math.max(3, v / tope * 26).toFixed(0)}px"
       class="${i === f.porSemana.length - 1 ? "ult" : ""}" title="${nf(v, 0)} m"></i>`).join("")}</td>
@@ -3282,36 +3384,98 @@ function barrasTareas(bloques, grupo) {
   const W = 1180, L = 268, R = 78, fh = 34, TOP = 28;
   const iw = W - L - R;
   const H = TOP + lista.length * fh + 58;
+  /* Con el partido como vara, la barra deja de medir una cantidad suelta y
+     pasa a medir una proporción: el carril entero es el 100% del partido y
+     cada tarea lo llena hasta donde llega. Lo que se pasa sale rayado. Así no
+     hace falta saber qué significa 1,57 para ver que el contacto se pasa y la
+     vuelta a la calma se queda en un tercio. Sin partidos cargados todavía no
+     hay vara, y entonces se dibuja el eje libre de siempre. */
+  const pct = v => part ? v / part * 100 : 0;
+  const esc100 = Math.max(118, ...lista.map(b => pct(b.vals[m.id]))) * 1.04;
   const mx = Math.max(...lista.map(b => b.vals[m.id]), part || 0) * 1.14 || 1;
-  const px = v => L + v / mx * iw;
-  const paso = pasoEje(mx, 6);
+  const px = v => part ? L + pct(v) / esc100 * iw : L + v / mx * iw;
   let s = `<svg class="cols" width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
-  for (let v = 0; v <= mx; v += paso) {
-    s += `<line x1="${px(v).toFixed(1)}" y1="${TOP}" x2="${px(v).toFixed(1)}" y2="${TOP + lista.length * fh + 8}" stroke="#EDF0EF"/>`;
-    s += `<text x="${px(v).toFixed(1)}" y="${TOP + lista.length * fh + 25}" font-size="10" fill="#8A9290" text-anchor="middle">${nf(v, paso < 1 ? 1 : 0)}</text>`;
-  }
   if (part) {
-    s += `<rect x="${(px(part) - 1).toFixed(1)}" y="${TOP}" width="2" height="${lista.length * fh + 4}" fill="#131715" opacity=".55"/>`;
-    s += `<text x="${px(part).toFixed(1)}" y="${TOP - 9}" font-size="10.5" font-weight="600" text-anchor="middle">ritmo del partido · ${nf(part, decMet(m))}</text>`;
+    s += `<defs><pattern id="rayaT" width="7" height="7" patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)">
+            <rect width="7" height="7" fill="#A8323F"/>
+            <rect width="3.5" height="7" fill="#8E2A35"/></pattern></defs>`;
+    const x100 = L + 100 / esc100 * iw;
+    s += `<rect x="${(x100 - 1).toFixed(1)}" y="${TOP - 4}" width="2"
+            height="${lista.length * fh + 10}" fill="#131715" opacity=".5"/>`;
+    s += `<text x="${x100.toFixed(1)}" y="${TOP - 10}" font-size="10.5" font-weight="600"
+            text-anchor="middle">ritmo del partido · ${nf(part, decMet(m))}</text>`;
+  } else {
+    const paso = pasoEje(mx, 6);
+    for (let v = 0; v <= mx; v += paso) {
+      s += `<line x1="${px(v).toFixed(1)}" y1="${TOP}" x2="${px(v).toFixed(1)}" y2="${TOP + lista.length * fh + 8}" stroke="#EDF0EF"/>`;
+      s += `<text x="${px(v).toFixed(1)}" y="${TOP + lista.length * fh + 25}" font-size="10" fill="#8A9290" text-anchor="middle">${nf(v, paso < 1 ? 1 : 0)}</text>`;
+    }
   }
   lista.forEach((b, i) => {
     const y = TOP + 5 + i * fh, v = b.vals[m.id];
-    const llega = part && v >= part;
     const nom = b.nombre.length > 38 ? b.nombre.slice(0, 37) + "…" : b.nombre;
     s += `<text x="${L - 12}" y="${y + 15}" font-size="12" text-anchor="end">${esc(nom)}</text>`;
-    s += `<rect x="${L}" y="${y + 3}" width="${Math.max(px(v) - L, 1).toFixed(1)}" height="16" rx="3" fill="#454C92" opacity="${llega ? .92 : .4}"/>`;
-    s += `<text x="${(px(v) + 8).toFixed(1)}" y="${y + 16}" font-size="11.5" font-weight="600" fill="#5C6462">${nf(v, decMet(m))}</text>`;
+    if (!part) {
+      s += `<rect x="${L}" y="${y + 3}" width="${Math.max(px(v) - L, 1).toFixed(1)}" height="16"
+              rx="3" fill="#454C92" opacity=".4"/>`;
+    } else {
+      const p = pct(v), c = pasoCalor(p);
+      const x100 = L + 100 / esc100 * iw;
+      const xf = Math.max(px(v), L + 1);
+      s += `<rect x="${L}" y="${y + 1}" width="${(L + iw - L).toFixed(1)}" height="20" rx="4"
+              fill="#F2F5F4"/>`;
+      s += `<rect x="${L}" y="${y + 1}" width="${(Math.min(xf, x100) - L).toFixed(1)}" height="20"
+              rx="4" fill="${c.bg}"/>`;
+      if (p > 100) s += `<rect x="${x100.toFixed(1)}" y="${y + 1}" width="${(xf - x100).toFixed(1)}"
+              height="20" rx="4" fill="url(#rayaT)"/>`;
+      // El rótulo va dentro si cabe; si la barra es corta, fuera y en gris.
+      const ancho = Math.min(xf, x100) - L;
+      s += ancho > 104
+        ? `<text x="${(L + 9).toFixed(1)}" y="${y + 15}" font-size="11.5" font-weight="700"
+             fill="${c.fg}">${nf(p, 0)}% del partido</text>`
+        : `<text x="${(Math.max(xf, L) + 8).toFixed(1)}" y="${y + 15}" font-size="11.5"
+             font-weight="700" fill="#5C6462">${nf(p, 0)}%</text>`;
+    }
+    s += `<text x="${(L + iw + 10).toFixed(1)}" y="${y + 15}" font-size="11.5" font-weight="600"
+            fill="#5C6462">${nf(v, decMet(m))}</text>`;
   });
   s += `<text x="${W - 20}" y="${H - 8}" font-size="10.5" fill="#5C6462" text-anchor="end">${
     esc(m.lbl)} · ${enTotal() ? `total por ${jug()} y tarea` : "por minuto de juego"}</text>`;
   s += `</svg>`;
 
+  /* El resumen, en cajas en vez de una línea gris: lo que no se ve en el
+     gráfico es el TIEMPO. Tres tareas pueden pasar del ritmo del partido y
+     durar seis minutos entre las tres, y eso cambia lo que hay que corregir. */
   const llegan = part ? lista.filter(b => b.vals[m.id] >= part).length : 0;
-  const pie = enTotal()
-    ? `Totales: cuánto suma cada tarea. Una tarea puede ir al ritmo del partido y aportar poco
-       si dura cuatro minutos`
-    : part ? `${llegan} de ${lista.length} tareas ${llegan === 1 ? "llega" : "llegan"} al ritmo del partido`
-           : "Todavía no hay partidos con los que fijar el ritmo de referencia";
+  const minTot = lista.reduce((t, b) => t + (b.min || 0), 0);
+  const minAlto = part ? lista.filter(b => b.vals[m.id] >= part)
+    .reduce((t, b) => t + (b.min || 0), 0) : 0;
+  const share = minTot ? minAlto / minTot * 100 : 0;
+  const masAlta = lista.reduce((a, b) => b.vals[m.id] > a.vals[m.id] ? b : a, lista[0]);
+
+  const cajas = enTotal()
+    ? `<div class="cajasT"><div class="cT"><span class="et">Cómo leerlo</span>
+        <span class="pie">Son totales, no ritmo. Una tarea puede ir al ritmo del partido y aportar
+        poco si dura cuatro minutos: mira el tiempo de cada una antes de decidir.</span></div></div>`
+    : !part
+    ? `<div class="cajasT"><div class="cT"><span class="et">Sin vara de medir</span>
+        <span class="pie">Todavía no hay partidos cargados con los que fijar el ritmo de referencia.
+        Hasta que los haya, las barras son valores sueltos.</span></div></div>`
+    : `<div class="cajasT">
+        <div class="cT ${llegan ? "ok" : "fr"}"><span class="et">Tareas al ritmo del partido</span>
+          <b>${llegan} <small>de ${lista.length}</small></b>
+          <span class="pie">${llegan === 0 ? "ninguna tarea pide hoy lo que pide un partido"
+            : llegan === lista.length ? "la sesión entera va a ritmo de partido"
+            : "el resto se queda por debajo"}</span></div>
+        <div class="cT ${share >= 30 ? "ok" : share >= 12 ? "" : "fr"}">
+          <span class="et">Minutos a ese ritmo</span>
+          <b>${nf(minAlto, 0)}' <small>de ${nf(minTot, 0)}'</small></b>
+          <span class="pie">${nf(share, 0)}% del tiempo de tarea; el resto es volumen, no intensidad</span></div>
+        <div class="cT"><span class="et">La que más aprieta</span>
+          <b class="txt">${esc(masAlta.nombre.length > 24 ? masAlta.nombre.slice(0, 23) + "…" : masAlta.nombre)}</b>
+          <span class="pie">${nf(masAlta.min, 0)} min · ${nf(pct(masAlta.vals[m.id]), 0)}% del ritmo de partido en ${esc(etMet(m))}</span></div>
+      </div>`;
   return `<section class="panel ancho">
     <h3>${enTotal() ? "¿Cuánto suma cada tarea?" : "¿Qué tarea llega a la intensidad del partido?"}</h3>
     <div class="filaRef noPdf" style="margin:0 0 14px">
@@ -3320,69 +3484,9 @@ function barrasTareas(bloques, grupo) {
           ["suave", "Menos intenso"]].map(([v, t]) =>
           `<button data-v="${v}" class="${v === ordT ? "on" : ""}">${t}</button>`).join("")}</div></div>
     </div>
+    ${cajas}
     ${s}
-    <div class="leyenda"><span>${pie}</span></div>
   </section>`;
-}
-
-/**
- * El mismo trabajo visto por jugador en vez de por bloque. La tabla de arriba
- * promedia a todos los que hicieron la tarea, y ese promedio esconde lo que
- * suele importar: que en el mismo rondo uno va al 90% del ritmo de partido y
- * otro se queda en la mitad. Con un bloque elegido son los datos de esa tarea;
- * con "todos", lo que hizo cada ${jug()} en los bloques de la sesión.
- */
-function tablaJugadores(filas, bloques) {
-  const nombres = bloques.map(b => b.nombre);
-  if (FD.bloque && !nombres.includes(FD.bloque)) FD.bloque = "";
-  const sel = FD.bloque ? filas.filter(r => r.split === FD.bloque) : filas;
-  if (!sel.length) return "";
-
-  const lista = [...new Set(sel.map(r => r.jugador))].map(j => {
-    const suyas = sel.filter(r => r.jugador === j);
-    return { jugador:j, posicion:suyas[suyas.length - 1].posicion, nb:suyas.length,
-             min:suyas.reduce((t, r) => t + r.minutos, 0), vals:valsDrill(suyas) };
-  });
-
-  const o = FD.ordenBJ;
-  lista.sort((a, b) => o.col === "jugador" ? a.jugador.localeCompare(b.jugador) * (o.asc ? 1 : -1)
-    : o.col === "posicion" ? String(a.posicion).localeCompare(String(b.posicion)) * (o.asc ? 1 : -1)
-    : o.col === "min" ? (a.min - b.min) * (o.asc ? 1 : -1)
-    : (a.vals[o.col] - b.vals[o.col]) * (o.asc ? 1 : -1));
-
-  const rango = {};
-  for (const m of METRICAS_DRILL) {
-    const v = lista.map(x => x.vals[m.id]);
-    rango[m.id] = { lo:Math.min(...v), hi:Math.max(...v),
-                    media:v.reduce((t, x) => t + x, 0) / v.length };
-  }
-  const fl = c => o.col === c ? (o.asc ? " ↑" : " ↓") : "";
-  const grupoVals = valsDrill(sel);
-  const grupoMin = lista.reduce((t, x) => t + x.min, 0) / lista.length;
-
-  return `<div class="scroll"><table class="datos drills drillsJ">
-    <thead><tr>
-      <th class="orden" data-c="jugador">${cap(jug())}${fl("jugador")}</th>
-      <th class="orden" data-c="posicion">Posición${fl("posicion")}</th>
-      <th class="n orden" data-c="min">Min${fl("min")}</th>
-      ${METRICAS_DRILL.map(m => `<th class="n orden" data-c="${esc(m.id)}">${esc(etMet(m))}${fl(m.id)}</th>`).join("")}
-    </tr></thead>
-    <tbody>${lista.map(x => `<tr>
-      <td><div class="nomb">${avatar(x.jugador, x.posicion)}<span>${esc(x.jugador)}</span></div></td>
-      <td>${esc(x.posicion || "")}</td>
-      <td class="n">${nf(x.min, 1)}${FD.bloque ? "" : `<s class="nb">${x.nb}</s>`}</td>
-      ${METRICAS_DRILL.map(m => {
-        const v = x.vals[m.id], r = rango[m.id];
-        return `<td class="n" style="${tinte(v, r.lo, r.hi, r.media)}">${nf(v, decMet(m))}</td>`;
-      }).join("")}
-    </tr>`).join("")}</tbody>
-    <tfoot><tr class="media">
-      <td><div class="nomb">Media del grupo</div></td>
-      <td>${lista.length} ${lista.length === 1 ? jug() : jugs()}</td>
-      <td class="n">${nf(grupoMin, 1)}</td>
-      ${METRICAS_DRILL.map(m => `<td class="n">${nf(grupoVals[m.id], decMet(m))}</td>`).join("")}
-    </tr></tfoot>
-  </table></div>`;
 }
 
 /* La línea de debajo del desglose: cuántos llegan al ritmo del partido en la
@@ -3426,7 +3530,6 @@ function lecturaJugadores(filas, bloques, grupo) {
        La tarea reparte parejo: lo que midas del grupo vale para cada uno.`;
 }
 
-/** El panel del tipo de sesión de hoy: lo típico, lo de hoy y el % entre los dos. */
 /* Qué contar de ese cuadro: lo que se ha salido del rango de las anteriores.
    Un 103% no es nada; estar fuera del mínimo-máximo de cinco sesiones sí. */
 function lecturaTipico(md, grupo) {
@@ -3440,8 +3543,7 @@ function lecturaTipico(md, grupo) {
             : mins <= 88 ? "más corta de lo normal" : "de la duración de siempre";
   if (!altas.length && !bajas.length) {
     return `<b>El ${esc(et)} de hoy ha sido un ${esc(et)} de manual.</b>
-      ${cap(dur)}, y ninguna métrica se sale del rango de las ${t.n} anteriores: la sesión
-      ha salido como estaba planificada.`;
+      ${cap(dur)}, y ninguna métrica se sale del rango de las ${t.n} anteriores.`;
   }
   const lista = l => l.map(m => esc(m.lbl)).join(", ");
   if (altas.length && !bajas.length) {
@@ -3456,50 +3558,103 @@ function lecturaTipico(md, grupo) {
     ${cap(dur)}. No es un ${esc(et)} más duro ni más blando, es uno distinto.`;
 }
 
+/* Los cinco cuadros de hoy. La tabla de típico / hoy / % obligaba a leer tres
+   filas y restar de cabeza; aquí el color ya ha hecho esa resta. Los minutos
+   van dentro a propósito: un 112% de HMLD/min en una sesión de 74 minutos no
+   es lo mismo que en una de 100, y sin ese cuadro el resto engaña. */
 function panelTipico(md, grupo) {
-  const et = etiquetaMD(md) || "Sesión sin MD";
-  const bloque = (fuente, titulo, pie) => {
-    const t = resumenMD(md, F.fecha, fuente, grupo), h = hoyMD(fuente, grupo);
-    if (!t || !h) return `<tr class="grupoT"><td colspan="${METRICAS_DRILL.length + 2}">
-      ${esc(titulo)} · todavía no hay ${t ? "datos de hoy" : "sesiones anteriores de este tipo"}</td></tr>`;
-    const celdaT = (v, lo, hi, dec) => `<td class="n"><b>${nf(v, dec)}</b>
-      <s class="rg">${nf(lo, dec)}–${nf(hi, dec)}</s></td>`;
-    const pct = (a, b) => b ? a / b * 100 : null;
-    return `<tr class="grupoT"><td colspan="${METRICAS_DRILL.length + 2}">${esc(titulo)}
-        <span>${esc(pie)}</span></td></tr>
-      <tr class="tipi"><td>${esc(et)} típico <s class="vent">(${t.n === 1 ? "1 sesión"
-        : (FD.ref === "temporada" ? t.n + " sesiones, toda la temporada" : "últimas " + t.n + " sesiones")})</s></td>
-        ${celdaT(t.min, t.minLo, t.minHi, 1)}
-        ${METRICAS_DRILL.map(m => celdaT(t.vals[m.id], t.lo[m.id], t.hi[m.id], decMet(m))).join("")}</tr>
-      <tr class="hoy"><td>Hoy</td>
-        <td class="n">${nf(h.min, 1)}</td>
-        ${METRICAS_DRILL.map(m => `<td class="n">${nf(h.vals[m.id], decMet(m))}</td>`).join("")}</tr>
-      <tr class="pc"><td>Hoy sobre lo típico</td>
-        ${[["min", t.min, h.min, t.minLo, t.minHi]].concat(METRICAS_DRILL.map(m =>
-          [m.id, t.vals[m.id], h.vals[m.id], t.lo[m.id], t.hi[m.id]])).map(([, tv, hv, lo, hi]) => {
-          const p = pct(hv, tv);
-          if (p == null) return `<td class="n">–</td>`;
-          // Fuera del rango de las anteriores: eso es lo que de verdad llama
-          // la atención, no un 103% que es ruido de un día a otro.
-          /* Sin semáforo: en un MD-3, pasarse no es "bueno" ni quedarse corto
-             "malo". Solo se marca lo que se sale del rango de las anteriores,
-             en rojo por arriba y azul por abajo. */
-          const fuera = hv > hi ? "alto" : hv < lo ? "bajo" : "";
-          return `<td class="n${fuera ? " fuera " + fuera : ""}">${nf(p, 0)}%${
-            fuera ? `<s class="fu">${fuera === "alto" ? "↑" : "↓"}</s>` : ""}</td>`;
-        }).join("")}</tr>`;
+  const et = etiquetaMD(md) || "esta sesión";
+  const t = resumenMD(md, F.fecha, "sesion", grupo), h = hoyMD("sesion", grupo);
+  if (!t || !h) {
+    return `<section class="panel"><h3>Hoy frente a ${esc(et)} típico</h3>
+      <p class="empty">${t ? "No hay datos de hoy con el filtro puesto."
+        : `Todavía no hay ${esc(et)} anteriores con ${esc(et)} que comparar.`}</p></section>`;
+  }
+  const cuadro = (lbl, val, tip, dec) => {
+    const pc = tip ? val / tip * 100 : 100;
+    const c = pasoCalor(pc);
+    return `<div class="cuadHoy" style="background:${c.bg};color:${c.fg}"
+      title="${esc(`${lbl}: ${nf(val, dec)} · lo típico es ${nf(tip, dec)} (${c.lab})`)}">
+      <s>${esc(lbl)}</s><b>${nf(val, dec)}</b><u>${nf(pc, 0)}% de lo típico</u></div>`;
   };
   return `<section class="panel">
-    <h3>${esc(et)} típico <span class="uni">lo que se suele hacer en este tipo de sesión, y lo de hoy</span></h3>
-    <div class="scroll"><table class="datos tipicoT">
-      <thead><tr><th></th><th class="n">Min</th>
-        ${METRICAS_DRILL.map(m => `<th class="n">${esc(etMet(m))}</th>`).join("")}</tr></thead>
-      <tbody>
-        ${bloque("sesion", "Sesión completa", "el GPS de principio a fin")}
-        ${bloque("bloques", "Solo los bloques de tarea", "sin calentamiento ni paradas")}
-      </tbody>
-    </table></div>
+    <h3>Hoy frente a ${esc(et)} típico <span class="uni">${
+      FR.ref === "temporada" ? `${t.n} sesiones de toda la temporada`
+                             : `últimas ${t.n} sesiones del mismo tipo`}</span></h3>
+    <div class="cuadrosHoy">
+      ${cuadro("Minutos", h.min, t.min, h.min % 1 ? 1 : 0)}
+      ${METRICAS_DRILL.map(m => cuadro(etMet(m), h.vals[m.id], t.vals[m.id], decMet(m))).join("")}
+    </div>
+    <div class="leyenda">${PASOS_CALOR.map(c =>
+      `<span><i class="sw" style="background:${c.bg}"></i>${c.lab}</span>`).join("")}</div>
     ${lectura(lecturaTipico(md, grupo))}
+  </section>`;
+}
+
+/**
+ * La rampa de esta semana: cada día del microciclo con lo que se hizo, medido
+ * contra lo que ese día suele pedir. Hoy va encendido y los días que aún no han
+ * llegado salen en hueco, que es la información que de verdad decide la sesión
+ * del jueves: no solo si hoy fue duro, también cuánto queda por delante.
+ */
+function rampaSemana(grupo) {
+  const act = sesion()[0];
+  if (!act) return "";
+  // La semana natural de la sesión abierta, de lunes a domingo.
+  const d0 = new Date(act.fecha); d0.setHours(0, 0, 0, 0);
+  const lun = new Date(d0); lun.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
+  const dom = new Date(lun); dom.setDate(lun.getDate() + 7);
+
+  const dentro = DATOS.filter(r => r.squad === F.squad && r.minutos > 0
+    && r.fechaMs >= lun.getTime() && r.fechaMs < dom.getTime()
+    && (!grupo || grupoDe(r.posicion) === grupo));
+  const ids = [...new Set(dentro.map(idSesion))]
+    .sort((a, b) => dentro.find(r => idSesion(r) === a).fechaMs
+                  - dentro.find(r => idSesion(r) === b).fechaMs);
+  if (ids.length < 2) return "";
+
+  const dias = ids.map(id => {
+    const f = dentro.filter(r => idSesion(r) === id);
+    const md = f[0].md;
+    const t = resumenMD(md, id, "sesion", grupo);
+    const njug = new Set(f.map(r => r.jugador)).size || 1;
+    const vals = valsDrill(f);
+    const min = enTotal() ? f.reduce((x, r) => x + r.minutos, 0) / njug
+                          : f.reduce((x, r) => x + r.minutos, 0) / f.length;
+    // Cuánto fue ese día respecto a lo que ese tipo de día suele pedir: la
+    // media de las métricas de intensidad, que es lo que marca la forma.
+    let suma = 0, cuenta = 0;
+    for (const m of METRICAS_DRILL) {
+      const tv = t && t.vals[m.id];
+      if (tv) { suma += vals[m.id] / tv * 100; cuenta++; }
+    }
+    return { id, md, fecha:f[0].fecha, min,
+             pc: cuenta ? suma / cuenta : null, hoy: id === F.fecha,
+             n: t ? t.n : 0 };
+  });
+  if (!dias.some(d => d.pc != null)) return "";
+
+  const tope = Math.max(125, ...dias.map(d => d.pc || 0)) * 1.06;
+  const DIA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  return `<section class="panel">
+    <h3>La semana <span class="uni">cada día frente a lo que ese día suele pedir</span></h3>
+    <div class="rampa">${dias.map(d => {
+      const alto = d.pc == null ? 0 : Math.min(d.pc, tope) / tope * 100;
+      const c = d.pc == null ? null : pasoCalor(d.pc);
+      return `<div class="rdia${d.hoy ? " hoy" : ""}">
+        <div class="rcol">
+          ${d.pc == null ? `<i class="sinref"></i>`
+            : `<i style="height:${alto.toFixed(1)}%;background:${
+                 c.bg === "#E7ECEA" ? "#C7D5D1" : c.bg}"></i>`}
+          <u style="bottom:${(100 / tope * 100).toFixed(1)}%" title="lo típico de ese día"></u>
+        </div>
+        <b>${d.pc == null ? "–" : nf(d.pc, 0) + "%"}</b>
+        <span>${esc(etiquetaMD(d.md) || "sin MD")}</span>
+        <s>${DIA[d.fecha.getDay()]} ${d.fecha.getDate()}</s></div>`;
+    }).join("")}</div>
+    <p class="notaEv">La raya de cada barra es el 100%: lo normal de ese día del microciclo.
+      ${dias.filter(d => d.pc == null).length
+        ? "Los días sin barra no tienen todavía sesiones anteriores del mismo tipo." : ""}</p>
   </section>`;
 }
 
@@ -3509,27 +3664,106 @@ function panelPerfil(mdHoy, grupo) {
     .sort((a, b) => b - a);   // MD, MD-1, MD-2… de más cerca del partido a más lejos
   const filas = mds.map(md => ({ md, t:resumenMD(md, null, "sesion", grupo) })).filter(x => x.t);
   if (filas.length < 2) return "";
+  // El partido es el 100% contra el que se mide el resto de la semana.
+  const part = (filas.find(x => x.md === 0) || {}).t;
   return `<section class="panel">
     <h3>Lo normal por tipo de sesión <span class="uni">mediana de ${
-      FD.ref === "temporada" ? "toda la temporada" : "las últimas " + VENT_TIPICO + " de cada tipo"} · sesión completa</span></h3>
+      FD.ref === "temporada" ? "toda la temporada" : "las últimas " + VENT_TIPICO + " de cada tipo"}${
+      part ? " · % de lo que pide un partido" : ""}</span></h3>
     <div class="scroll"><table class="datos tipicoT perfilT">
       <thead><tr><th>Tipo</th><th class="n">Min</th>
         ${METRICAS_DRILL.map(m => `<th class="n">${esc(etMet(m))}</th>`).join("")}</tr></thead>
-      <tbody>${filas.map(({ md, t }) => `<tr${md === mdHoy ? ' class="suyo"' : ""}>
-        <td><span class="md${md === 0 ? " p" : ""}">${esc(etiquetaMD(md))}</span>
-          <s class="vent">${t.n} ${t.n === 1 ? "sesión" : "sesiones"}</s></td>
-        <td class="n">${nf(t.min, 1)}</td>
-        ${METRICAS_DRILL.map(m => `<td class="n">${nf(t.vals[m.id], decMet(m))}</td>`).join("")}
-      </tr>`).join("")}</tbody>
+      <tbody>${filas.map(({ md, t }) => {
+        // Cada día como % de lo que pide un partido: así el microciclo se lee
+        // como una rampa y no como cinco filas de números sueltos.
+        const cel = (v, ref, dec) => {
+          const pc = ref ? v / ref * 100 : null;
+          const a = pc == null ? 0 : Math.min(pc / 100, 1);
+          return `<td class="n"><div class="mcMd" style="background:rgba(47,97,92,${(a * .85).toFixed(2)});
+            color:${a > .45 ? "#fff" : "#131715"}" title="${esc(nf(v, dec) + (pc == null ? ""
+              : ` · ${nf(pc, 0)}% de un partido`))}">${pc == null ? nf(v, dec) : nf(pc, 0) + "%"}</div></td>`;
+        };
+        return `<tr${md === mdHoy ? ' class="suyo"' : ""}>
+          <td><span class="md${md === 0 ? " p" : ""}">${esc(etiquetaMD(md))}</span>
+            <s class="vent">${t.n} ${t.n === 1 ? "sesión" : "sesiones"}</s></td>
+          ${cel(t.min, part ? part.min : null, 1)}
+          ${METRICAS_DRILL.map(m => cel(t.vals[m.id], part ? part.vals[m.id] : null, decMet(m))).join("")}
+        </tr>`;
+      }).join("")}</tbody>
     </table></div>
   </section>`;
 }
 
+/**
+ * Jugadores por bloques: una fila por jugador, una columna por tarea. El color
+ * compara a cada uno con la mediana de SU bloque, no con el resto de bloques:
+ * si se comparara contra todo, un rondo intenso pintaría de rojo la columna
+ * entera y no diría nada de quién fue a su ritmo dentro de ella.
+ */
+function rejillaBloques(filas, bloques) {
+  if (!bloques.length) return "";
+  let m = METRICAS_DRILL.find(x => x.id === FD.met) || METRICAS_DRILL[2];
+  if (!bloques.some(b => b.vals[m.id] > 0)) {
+    const alt = METRICAS_DRILL.find(x => bloques.some(b => b.vals[x.id] > 0));
+    if (alt) m = alt;
+  }
+  const jugs = [...new Set(filas.map(r => r.jugador))]
+    .map(j => ({ j, pos:filas.find(r => r.jugador === j).posicion }))
+    .sort((a, b) => {
+      const ia = ORDEN_GRUPO.indexOf(grupoDe(a.pos)), ib = ORDEN_GRUPO.indexOf(grupoDe(b.pos));
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.j.localeCompare(b.j);
+    });
+  const med = l => { const o = l.slice().sort((x, y) => x - y), k = o.length >> 1;
+    return o.length % 2 ? o[k] : (o[k - 1] + o[k]) / 2; };
+
+  const valor = (j, b) => {
+    const f = filas.filter(r => r.jugador === j && r.split === b.nombre);
+    return f.length ? valsDrill(f)[m.id] : null;
+  };
+  const medianas = {};
+  for (const b of bloques) {
+    const v = jugs.map(x => valor(x.j, b)).filter(x => x != null && x > 0);
+    medianas[b.nombre] = v.length ? med(v) : 0;
+  }
+
+  const cab = bloques.map(b => `<th>${esc(b.nombre.length > 18 ? b.nombre.slice(0, 17) + "…" : b.nombre)}
+    <s>${nf(b.min, 0)}'</s></th>`).join("");
+  const cuerpo = jugs.map(({ j, pos }) => `<tr>
+    <td class="jn">${esc(j)}<s>${esc(pos)}</s></td>
+    ${bloques.map(b => {
+      const v = valor(j, b);
+      if (v == null) return `<td><div class="tb nada" title="no hizo esta tarea">–</div></td>`;
+      const mm = medianas[b.nombre];
+      const pc = mm ? v / mm * 100 : 100;
+      const c = pasoCalor(pc);
+      return `<td><div class="tb" style="background:${c.bg};color:${c.fg}"
+        title="${esc(`${j} · ${b.nombre}: ${nf(v, decMet(m))} ${etMet(m)} · ${nf(pc, 0)}% del bloque`)}"
+        >${nf(v, decMet(m))}</div></td>`;
+    }).join("")}</tr>`).join("");
+  const pie = bloques.map(b => `<td><div class="tb med">${nf(medianas[b.nombre], decMet(m))}</div></td>`).join("");
+
+  return `<div class="scroll"><table class="rejB">
+    <thead><tr><th></th>${cab}</tr></thead>
+    <tbody>${cuerpo}<tr class="pieRej"><td class="jn">Mediana del bloque</td>${pie}</tr></tbody>
+  </table></div>
+  <div class="leyenda">${PASOS_CALOR.map(c =>
+    `<span><i class="sw" style="background:${c.bg}"></i>${c.lab}</span>`).join("")}
+    <span>Comparado con la mediana de cada bloque, no entre bloques</span></div>`;
+}
+
 function drillAnalysis() {
   const todos = BLOQUES.filter(r => r.squad === F.squad && idSesion(r) === F.fecha && r.minutos > 0);
+  /* Sin bloques se puede contar igualmente cómo fue el día y cómo va la
+     semana: eso sale de la sesión completa. Lo que no hay es el desglose por
+     tarea. Antes se iba toda la pestaña a un aviso y se perdía lo demás. */
   if (!todos.length) {
-    return `<div class="empty"><p>Esta sesión no tiene bloques parciales guardados.</p>
-      <p style="font-size:12px">Solo aparecen aquí los splits que no son la sesión o el partido completo.</p></div>`;
+    const g = FD.grupo && gruposDe(sesion()).includes(FD.grupo) ? FD.grupo : "";
+    const act = sesion()[0];
+    return `${panelTipico(act ? act.md : null, g)}${rampaSemana(g)}
+      <div class="empty"><p>Esta sesión no trae bloques por tarea.</p>
+      <p style="font-size:12px">Aquí solo entran los splits que no son la sesión o el partido
+        completo; sin ellos no hay desglose de tareas.</p></div>
+      ${panelPerfil(act ? act.md : null, g)}`;
   }
   // El filtro de puesto se guarda entre sesiones. Si el grupo elegido no está
   // en esta, se ignora en vez de dejar la pestaña vacía y sin barra con la que
@@ -3625,37 +3859,36 @@ function drillAnalysis() {
         <button data-v="temporada" class="${FD.ref === "temporada" ? "on" : ""}">Toda la temporada</button></div></div>
   </div></section>`;
 
-  const porJug = FD.vista === "jugadores";
+  // "jugadores" era la vista vieja de un bloque cada vez; la rejilla la cubre
+  // entera, así que el valor guardado se traduce en lugar de dejar la pestaña
+  // en blanco a quien venga de la versión anterior.
+  if (FD.vista === "jugadores") FD.vista = "rejilla";
+  if (FD.vista === "bloques") FD.vista = "detalle";
+  const esRej = FD.vista !== "detalle";
   const cab = `<div class="filaRef noPdf" style="margin:0 0 12px">
     <div class="campoR"><label>Ver</label>
       <div class="segR" data-g="vista">
-        <button data-v="bloques" class="${porJug ? "" : "on"}">Bloques</button>
-        <button data-v="jugadores" class="${porJug ? "on" : ""}">${cap(jugs())}</button></div></div>
-    ${porJug ? `<div class="campoR"><label>De qué bloque</label>
-      <select class="selB" data-g="bloque">
-        <option value=""${FD.bloque ? "" : " selected"}>Todos los bloques</option>
-        ${bloques.map(b => `<option value="${esc(b.nombre)}"${
-          b.nombre === FD.bloque ? " selected" : ""}>${esc(b.nombre)}</option>`).join("")}
-      </select></div>` : ""}
+        <button data-v="rejilla" class="${esRej ? "on" : ""}">Rejilla</button>
+        <button data-v="detalle" class="${esRej ? "" : "on"}">Detalle</button></div></div>
   </div>`;
 
-  const paneles = `${panelTipico(md, grupo)}${barrasTareas(bloques, grupo)}`;
+  const paneles = `${panelTipico(md, grupo)}${rampaSemana(grupo)}${barrasTareas(bloques, grupo)}`;
   const perfil = panelPerfil(md, grupo);
 
-  if (porJug) {
+  if (esRej) {
     return `${barraTab}${paneles}
     <section class="panel">
-      <h3>${FD.bloque ? esc(FD.bloque) : "Todos los bloques"} <span class="uni">por ${jug()}, ${
-        enTotal() ? "en total" : "por minuto"}</span></h3>
+      <h3>Quién hizo qué, bloque a bloque <span class="uni">${
+        esc(etMet(METRICAS_DRILL.find(x => x.id === FD.met) || METRICAS_DRILL[2]))}</span></h3>
       ${cab}
-      ${tablaJugadores(filas, bloques)}
+      ${rejillaBloques(filas, bloques)}
       ${lectura(lecturaJugadores(filas, bloques, grupo))}
     </section>${perfil}`;
   }
 
   return `${barraTab}${paneles}
   <section class="panel">
-    <h3>Bloques de la sesión</h3>
+    <h3>Detalle de bloques</h3>
     ${cab}
     <div class="scroll"><table class="datos drills">
       <thead><tr>
@@ -3714,7 +3947,7 @@ const FASES_CITADAS = {};
 const FD = { orden:{ col:"min", asc:false },        // orden de la tabla de bloques
              ordenJug:{ col:"", asc:false },        // orden de la tabla de jugadores
              ordenBJ:{ col:"min", asc:false },      // orden del desglose por jugador
-             vista:"bloques", bloque:"",            // bloques o jugadores, y de qué bloque
+             vista:"rejilla", bloque:"",            // rejilla de jugadores o detalle de bloques
              ordenT:"intenso", unidad:"min",        // orden de las barras y en qué unidad
              ref:"ventana",                         // típico: últimas N o toda la temporada
              met:HMLD, grupo:"" };                  // gráfico de tareas contra partido
@@ -4359,7 +4592,7 @@ function partesSinFases(partido, fases) {
 /* La línea de debajo de un gráfico. Regla: interpreta, y no repite ningún
    número que ya esté en pantalla, ni en las tarjetas de arriba ni escrito
    sobre las barras. Si no hay nada que decir, no sale nada. */
-const lectura = h => h ? `<p class="lectura">${h}</p>` : "";
+const lectura = h => h ? `<div class="lectura"><i></i><p>${h}</p></div>` : "";
 
 function datosBip() {
   const nombres = [...new Set(BIP.map(f => f.partido))];
