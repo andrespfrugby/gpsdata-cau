@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-const VERSION = "20261214a";   // se muestra abajo en el lateral
+const VERSION = "20261215b";   // se muestra abajo en el lateral
 const C = window.CAU_CONFIG || {};
 
 /* Columnas del export que se pueden visualizar, agrupadas. Solo se ofrecen
@@ -2115,6 +2115,14 @@ function minutosMin(puesto) {
   return FR.minutos[puesto] ?? FR.minutos._defecto ?? 0;
 }
 
+/* Mínimo de minutos para que un registro cuente al calcular promedios de
+   entreno. Un jugador que hizo veinte minutos de una sesión de setenta no es
+   esa sesión, y metido en la mediana la baja sin que haya pasado nada. Solo
+   afecta a las REFERENCIAS: lo de hoy se enseña siempre tal cual, porque si
+   no, el día que alguien entra tarde desaparece el panel entero. */
+const MIN_ENTRENO = () => FR.minEntreno ?? C.minutosEntreno ?? 0;
+const valeEntreno = r => (r.minutos || 0) >= MIN_ENTRENO();
+
 /** Cómo se llama un MD en texto: MD0 es el partido. */
 const nombreMD = md => md === 0 || md === "0" ? "partido" : (md == null || md === "" ? "sin MD" : "MD-" + Math.abs(num(md)));
 
@@ -2128,7 +2136,7 @@ function valeParaRef(x, col, act) {
   if (FR.tipo === "partido" && !x.esPartido) return false;
   if (FR.tipo === "entreno" && x.esPartido) return false;
   if (FR.tipo === "md" && act && x.md !== act.md) return false;
-  const minReq = x.esPartido ? minutosMin(x.posicion) : 0;
+  const minReq = x.esPartido ? minutosMin(x.posicion) : MIN_ENTRENO();
   return x.minutos >= minReq && x.crudo[col] != null && !isNaN(x.crudo[col]);
 }
 
@@ -2326,8 +2334,14 @@ function panelCriterios() {
       <div class="blqR"><h4>Minutos mínimos del partido</h4>
         ${puestos.map(p => `<div class="filaC"><span>${esc(p)}</span>
           <input type="number" class="minPuesto" data-p="${esc(p)}" min="0" max="120" value="${minutosMin(p)}"></div>`).join("")}
-        <p class="notaR">Solo se exigen en partidos. Un partido por debajo sigue saliendo en el reporte,
-          pero no cuenta para calcular lo habitual. En los entrenos no se aplica.</p></div>
+        <p class="notaR">Un partido por debajo sigue saliendo en el reporte, pero no cuenta
+          para calcular lo habitual.</p>
+        <h4 style="margin-top:16px">Minutos mínimos del entreno</h4>
+        <div class="filaC"><span>Todos los puestos</span>
+          <input type="number" id="minEntreno" min="0" max="120" value="${MIN_ENTRENO()}"></div>
+        <p class="notaR">Por debajo de estos minutos un registro no entra en los promedios de
+          entreno: ni en el MD-x típico, ni en lo normal por tipo de sesión, ni en la referencia
+          de la pestaña de análisis. Lo de hoy se enseña siempre, se hayan hecho los minutos o no.</p></div>
 
       <div class="blqR"><h4>Umbrales de color</h4>
         <div class="filaC"><span>Las bandas salen de</span>
@@ -2656,6 +2670,10 @@ function enganchaBarraRef() {
     FR.minutos[e.target.dataset.p] = Math.max(0, num(e.target.value));
     recordar(); pintar();
   });
+  const inpE = $("#minEntreno");
+  if (inpE) inpE.onchange = e => {
+    FR.minEntreno = Math.max(0, num(e.target.value)); recordar(); pintar();
+  };
   const colSel = $("#crColor");
   if (colSel) colSel.onchange = e => { FR.color = e.target.value; recordar(); pintar(); };
   document.querySelectorAll(".umbral").forEach(inp => inp.onchange = e => {
@@ -3267,6 +3285,7 @@ function resumenMD(md, excluirSesion, fuente, grupo) {
   const orig = fuente === "bloques" ? BLOQUES : DATOS;
   const suyas = orig.filter(r => r.squad === F.squad && r.md === md
     && idSesion(r) !== excluirSesion
+    && (r.esPartido ? r.minutos >= minutosMin(r.posicion) : valeEntreno(r))
     && (!grupo || grupoDe(r.posicion) === grupo));
   if (!suyas.length) return null;
   // Las últimas N por fecha, no las N primeras que aparezcan en el archivo.
@@ -3310,7 +3329,8 @@ function hoyMD(fuente, grupo) {
 
 function tipicoMD(md, excluirSesion) {
   if (md == null) return null;
-  const suyas = DATOS.filter(r => r.squad === F.squad && r.md === md && idSesion(r) !== excluirSesion);
+  const suyas = DATOS.filter(r => r.squad === F.squad && r.md === md && idSesion(r) !== excluirSesion
+    && (r.esPartido ? r.minutos >= minutosMin(r.posicion) : valeEntreno(r)));
   const sesiones = [...new Set(suyas.map(r => idSesion(r)))];
   if (sesiones.length < 2) return null;
 
@@ -3483,6 +3503,9 @@ function barrasTareas(bloques, grupo) {
         <div class="segR" data-g="ordenT">${[["entreno", "En el entreno"], ["intenso", "Más intenso"],
           ["suave", "Menos intenso"]].map(([v, t]) =>
           `<button data-v="${v}" class="${v === ordT ? "on" : ""}">${t}</button>`).join("")}</div></div>
+      <div class="campoR"><label>Métrica</label>
+        <div class="segR" data-g="met">${METRICAS_DRILL.map(x =>
+          `<button data-v="${esc(x.id)}" class="${x.id === FD.met ? "on" : ""}">${esc(x.lbl)}</button>`).join("")}</div></div>
     </div>
     ${cajas}
     ${s}
@@ -3551,8 +3574,15 @@ function lecturaTipico(md, grupo) {
       del máximo de las ${t.n} ${esc(et)} anteriores: cuenta con que llegan más cargados de lo previsto.`;
   }
   if (bajas.length && !altas.length) {
+    /* MD es el partido y los negativos cuentan días hacia atrás: MD-1 es la
+       víspera y MD-5 el más lejano. Quedarse corto la víspera es el plan;
+       quedarse corto a cinco días del partido es trabajo que no se ha metido. */
+    const cerca = md != null && md >= -2 && md < 0;
     return `<b>Hoy se ha quedado por debajo de su rango en ${lista(bajas)}.</b> ${cap(dur)}, y por
-      debajo del mínimo de las ${t.n} anteriores: si no era descarga buscada, falta trabajo que meter.`;
+      debajo del mínimo de las ${t.n} anteriores: ${cerca
+        ? `a ${-md} ${-md === 1 ? "día" : "días"} del partido eso suele ser la descarga buscada,
+           así que solo preocupa si no estaba previsto.`
+        : "lejos del partido es donde toca cargar, así que es trabajo que falta por meter."}`;
   }
   return `<b>Sesión descompensada: por encima en ${lista(altas)} y por debajo en ${lista(bajas)}.</b>
     ${cap(dur)}. No es un ${esc(et)} más duro ni más blando, es uno distinto.`;
@@ -3669,19 +3699,26 @@ function panelPerfil(mdHoy, grupo) {
   return `<section class="panel">
     <h3>Lo normal por tipo de sesión <span class="uni">mediana de ${
       FD.ref === "temporada" ? "toda la temporada" : "las últimas " + VENT_TIPICO + " de cada tipo"}${
-      part ? " · % de lo que pide un partido" : ""}</span></h3>
+      MIN_ENTRENO() ? " · desde " + MIN_ENTRENO() + "'" : ""}</span></h3>
+    <p class="sub">Los valores de referencia de cada día, en bruto. De arriba abajo, del día de
+      partido al más lejano: MD es el partido y MD-1 es la víspera${part
+        ? ". El color dice cuánto se acerca cada número a lo que pide un partido; el porcentaje exacto, al pasar el ratón"
+        : ""}.</p>
     <div class="scroll"><table class="datos tipicoT perfilT">
       <thead><tr><th>Tipo</th><th class="n">Min</th>
         ${METRICAS_DRILL.map(m => `<th class="n">${esc(etMet(m))}</th>`).join("")}</tr></thead>
       <tbody>${filas.map(({ md, t }) => {
         // Cada día como % de lo que pide un partido: así el microciclo se lee
         // como una rampa y no como cinco filas de números sueltos.
+        /* El número que se ve es el dato, no el porcentaje: esta tabla existe
+           para saber de cuánto estamos hablando en cada día del microciclo.
+           El % de partido se queda en el color y en el título. */
         const cel = (v, ref, dec) => {
           const pc = ref ? v / ref * 100 : null;
           const a = pc == null ? 0 : Math.min(pc / 100, 1);
-          return `<td class="n"><div class="mcMd" style="background:rgba(47,97,92,${(a * .85).toFixed(2)});
+          return `<td class="n"><div class="mcMd" style="background:rgba(47,97,92,${(a * .8).toFixed(2)});
             color:${a > .45 ? "#fff" : "#131715"}" title="${esc(nf(v, dec) + (pc == null ? ""
-              : ` · ${nf(pc, 0)}% de un partido`))}">${pc == null ? nf(v, dec) : nf(pc, 0) + "%"}</div></td>`;
+              : ` · ${nf(pc, 0)}% de un partido`))}">${nf(v, dec)}</div></td>`;
         };
         return `<tr${md === mdHoy ? ' class="suyo"' : ""}>
           <td><span class="md${md === 0 ? " p" : ""}">${esc(etiquetaMD(md))}</span>
@@ -3865,11 +3902,17 @@ function drillAnalysis() {
   if (FD.vista === "jugadores") FD.vista = "rejilla";
   if (FD.vista === "bloques") FD.vista = "detalle";
   const esRej = FD.vista !== "detalle";
+  /* La métrica también vive aquí, aunque esté en la barra de arriba: es el
+     control que más se toca mirando la rejilla y subir a por él cada vez
+     obliga a perder de vista la tabla. Mismo estado, dos sitios. */
   const cab = `<div class="filaRef noPdf" style="margin:0 0 12px">
     <div class="campoR"><label>Ver</label>
       <div class="segR" data-g="vista">
         <button data-v="rejilla" class="${esRej ? "on" : ""}">Rejilla</button>
         <button data-v="detalle" class="${esRej ? "" : "on"}">Detalle</button></div></div>
+    <div class="campoR"><label>Métrica</label>
+      <div class="segR" data-g="met">${METRICAS_DRILL.map(x =>
+        `<button data-v="${esc(x.id)}" class="${x.id === FD.met ? "on" : ""}">${esc(x.lbl)}</button>`).join("")}</div></div>
   </div>`;
 
   const paneles = `${panelTipico(md, grupo)}${rampaSemana(grupo)}${barrasTareas(bloques, grupo)}`;
@@ -3890,7 +3933,7 @@ function drillAnalysis() {
   <section class="panel">
     <h3>Detalle de bloques</h3>
     ${cab}
-    <div class="scroll"><table class="datos drills">
+    <div class="scroll"><table class="datos drills cajB">
       <thead><tr>
         <th class="orden" data-c="nombre">Bloque${flecha("nombre")}</th>
         <th class="n orden" data-c="min">Min${flecha("min")}</th>
@@ -3902,12 +3945,23 @@ function drillAnalysis() {
           <span>${nf(b.min, 1)} min · ${b.jugadores} jug.</span></div></td>
         <td class="n">${nf(b.min, 1)}</td>
         ${METRICAS_DRILL.map(m => {
+          /* Las mismas cajas que la rejilla y la misma escala, para no tener
+             dos lenguajes de color en la misma pestaña. Aquí la vara es la
+             media de los bloques de hoy en esa columna: dice qué tarea
+             aprieta más dentro de la sesión. */
           const v = b.vals[m.id], r = rango[m.id];
-          return `<td class="n" style="${tinte(v, r.lo, r.hi, r.media)}">${nf(v, decMet(m))}</td>`;
+          const pc = r.media ? v / r.media * 100 : 100;
+          const c = pasoCalor(pc);
+          return `<td class="n"><div class="tb" style="background:${c.bg};color:${c.fg}"
+            title="${esc(`${b.nombre}: ${nf(v, decMet(m))} ${etMet(m)} · ${nf(pc, 0)}% de la media de los bloques de hoy`)}"
+            >${nf(v, decMet(m))}</div></td>`;
         }).join("")}
       </tr>`).join("")}</tbody>
       ${pieSesion}
     </table></div>
+    <div class="leyenda">${PASOS_CALOR.map(c =>
+      `<span><i class="sw" style="background:${c.bg}"></i>${c.lab}</span>`).join("")}
+      <span>Comparado con la media de los bloques de hoy en cada columna</span></div>
   </section>${perfil}`;
 }
 
