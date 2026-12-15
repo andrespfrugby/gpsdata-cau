@@ -18,11 +18,16 @@ window.CAU_CONFIG = {
   // Minutos mínimos para que un partido cuente como benchmark de esa posición.
   minutosPartido: {
     "Primera línea": 50,
-    "Segunda línea": 55,
-    "Tercera línea": 55,
-    "Tres cuartos": 60,
-    "_defecto": 50
+    "Segunda línea": 80,
+    "Tercera línea": 80,
+    "Tres cuartos": 80,
+    "_defecto": 80
   },
+
+  // Minutos mínimos para que un registro de ENTRENO entre en los promedios
+  // (MD-x típico, lo normal por tipo de sesión, referencia de análisis).
+  // Lo de hoy no se filtra nunca: se enseña tal cual.
+  minutosEntreno: 60,
 
   // Cómo se calcula el techo de cada jugador para los porcentajes de exposición.
   //   "auto"    -> su mejor marca, salvo que con 8 o más registros esa marca se
@@ -70,7 +75,7 @@ window.CAU_CONFIG = {
     mucho:    { tit: "LONG BURN" },
     continuo: { tit: "SLOW BURN" },
     cortado:  { tit: "REPEATED FIRE" },
-    poco:     { tit: "QUICK FIRE" }
+    poco:     { tit: "SMALL BURST" }
   },
 
   generoEquipo: { "DHb": "m", "Femenino": "f" },
